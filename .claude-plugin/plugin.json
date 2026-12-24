@@ -1,0 +1,11 @@
+{
+  "name": "vibefax",
+  "version": "1.0.0",
+  "description": "Your Claude Code sessions on an old teletext page. Type /p100.",
+  "author": { "name": "Danilo Bogunovic", "url": "https://github.com/danbog1999" },
+  "homepage": "https://github.com/danbog1999/vibefax",
+  "repository": "https://github.com/danbog1999/vibefax",
+  "license": "MIT",
+  "engines": { "claude-code": ">=2.1.335" },
+  "keywords": ["teletext", "sessions", "dashboard", "terminal", "tv"]
+}

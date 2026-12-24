@@ -1,0 +1,6 @@
+{
+  "name": "vibefax",
+  "owner": { "name": "Danilo Bogunovic" },
+  "description": "Your Claude Code sessions on an old teletext page.",
+  "plugins": [{ "name": "vibefax", "source": "./", "description": "Your Claude Code sessions on an old teletext page. Type /p100." }]
+}
