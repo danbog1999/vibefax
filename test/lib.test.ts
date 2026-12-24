@@ -187,9 +187,9 @@ test('pages turn by themselves, also while someone waits, and stay when held', (
 const setup = { r: false, s: true, n: true, g: false, m: false, tv: null, errors: ['usage'] }
 const view = (sessions: any[], over: any = {}): any => ({ ...demo(8000, NOW), demo: false, beat: 0, lang: 'en', hold: false, pages: [100, 200, 300, 400], setup, sessions, ...over })
 
-test('every second of the demo draws on every size, in every language, with plain characters only', () => {
-  for (const [w, h] of [[40, 8], [76, 11], [80, 23], [91, 25], [120, 39], [240, 60]]) {
-    for (const lang of Object.keys(WORDS)) {
+for (const lang of Object.keys(WORDS)) {
+  test(`every second of the demo draws on every size, with plain characters only: ${lang}`, () => {
+    for (const [w, h] of [[40, 8], [76, 11], [80, 23], [91, 25], [120, 39], [240, 60]]) {
       for (let t = 0; t < LENGTH; t += 1000) {
         const f = draw({ ...view([]), ...demo(t, NOW), lang, beat: t / 1000 }, w!, h!)
         for (let i = 0; i < f.cells.length; i += 3) {
@@ -199,8 +199,8 @@ test('every second of the demo draws on every size, in every language, with plai
         expect(/undefined|NaN|\[object/.test(text(f))).toBe(false)
       }
     }
-  }
-})
+  })
+}
 
 test('prompts and replies are blocks until revealed, on every page', () => {
   const secret = [session('acme', 'done', NOW, { prompt: 'SECRETWORD', answer: 'SECRETWORD', says: 'SECRETWORD' }), session('b', 'working', NOW, { says: 'SECRETWORD' })]

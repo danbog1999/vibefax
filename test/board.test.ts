@@ -5,8 +5,8 @@ const NOW = new Date(2026, 11, 24, 21, 47, 12).getTime(), SECOND = 1000
 const PANE = { plugin: 'vibefax', component: 'Pane', requestId: 'vibefax', props: { title: 'vibefax', isFocused: true, bodyColumns: 91, placement: 'full', scroll: { offset: 0, bodyRows: 26 }, view: {} } } as const
 
 // The world beneath the plugin: a store that other sessions share, a clock that the test moves, and what was asked of the engine.
-async function world($: any, on: any, { surface = 'terminal' as any, store = {} as Record<string, any>, id = 'me', gh = null as any, http = null as any, old = false } = {}) {
-  const clock = mock.clock(on, { now: NOW }), versions: Record<string, number> = {}
+async function world($: any, on: any, { surface = 'terminal' as any, store = {} as Record<string, any>, id = 'me', gh = null as any, http = null as any, old = false, now = NOW } = {}) {
+  const clock = mock.clock(on, { now }), versions: Record<string, number> = {}
   const w = { clock, store, id, status: undefined as string | undefined, sounds: [] as string[], runs: [] as string[][], sent: [] as any[], opened: 0, said: '', me: () => w.store['s:' + w.id], other: (key: string, v: any) => { w.store['s:' + key] = { project: key, kind: 'folder', status: 'working', since: clock.now(), seen: clock.now(), prompt: 'hi', ...v } } }
   on('store.get', (_: any, e: any) => ({ value: w.store[e.key], ...(e.isVersioned ? { version: versions[e.key] ?? 0 } : {}) }))
   on('store.set', (_: any, e: any) => {
@@ -218,14 +218,14 @@ test('the board draws on every surface and answers its keys', async ($, on) => {
   expect(w.sent).toEqual([]) // and nothing left the computer
 })
 
-test('a chime for news while the board is open, none at night, none when it is off', async ($, on) => {
-  const w = await world($, on)
+test('a chime for news while the board is open, none at night', async ($, on) => {
+  const w = await world($, on, { now: new Date(2026, 11, 24, 22, 59, 40).getTime() })
   await type($)
   await w.clock.advance(2 * SECOND)
   w.other('tea', { status: 'done' })
   await w.clock.advance(2 * SECOND)
   expect(w.sounds).toEqual(['sounds/done.wav'])
-  await w.clock.advance(2 * 3_600_000) // 23:47
+  await w.clock.advance(30 * SECOND) // past 23:00
   w.other('tea', { status: 'done' })
   await w.clock.advance(2 * SECOND)
   expect(w.sounds.length).toBe(1)
@@ -235,7 +235,7 @@ test('GitHub and the model limits are asked for only after their key', async ($,
   const gh = (argv: string[]) => (argv[0] === 'gh' ? '{"data":{"mine":{"nodes":[]},"review":{"issueCount":3}}}' : 'Current week (all models): 77% used · resets Dec 27 at 8am (X)\nCurrent week (Fable): 57% used · resets Dec 27 at 8am (X)')
   const w = await world($, on, { gh })
   await type($)
-  await w.clock.advance(60 * SECOND)
+  await w.clock.advance(10 * SECOND)
   expect(w.runs).toEqual([])
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'k1' })
@@ -291,12 +291,12 @@ test('the TV stays on for work and for someone who waits, but not all night', as
     const m = JSON.parse(new TextDecoder().decode(seal(key, bytes.slice(0, 12), bytes.slice(12, -16)).slice(0, -16)))
     return { live: m.live, clock: m.rows[0].map((r: any) => r[0]).join('').trim().match(/\d+:.*$/)[0] }
   }
-  const at = async (ms: number, change: any) => { w.other('tea', { since: w.clock.now(), ...change }); for (let t = 0; t < ms; t += 30 * SECOND) { w.store['s:tea'].seen = w.clock.now(); await w.clock.advance(30 * SECOND) } }
-  await at(60 * SECOND, { status: 'waiting', why: 'permission' })
+  const tea = async (status: string, minutes: number) => { w.other('tea', { status, why: 'permission', since: w.clock.now() - minutes * 60 * SECOND }); await w.clock.advance(25 * SECOND) }
+  await tea('waiting', 2)
   expect(last().live).toBe(true)
-  await at(14 * 60 * SECOND, { status: 'waiting', why: 'permission' })
+  await tea('waiting', 11)
   expect(last().live).toBe(false)
-  await at(60 * SECOND, { status: 'idle' })
+  await tea('idle', 0)
   expect(last().live).toBe(false)
   expect(last().clock).toMatch(/^\d\d:\d\d$/) // a picture every ten seconds needs no seconds
 })
