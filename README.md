@@ -49,6 +49,7 @@ On P900: `l` language, `s` sound (macOS, silent from 23 to 8), `n` the one-line 
 | Command | |
 |---|---|
 | `/p100 sr`, `/p100 en` | Serbian or English |
+| `/p100 text`, `/p100 text off` | Show or hide the text without opening the board, also on the TV |
 | `/p100 tv <address> <code>` | Send the board to [a TV](tv/README.md); `/p100 tv off` stops |
 | `/p100 clear` | Delete everything VIBEFAX has stored and stay off until the next `/p100` |
 

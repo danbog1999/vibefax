@@ -34,7 +34,7 @@ const helpers = new Set()
 let open = false, demoFrom = 0, beat = 0, lastTick = 0, gap = 0, graceUntil = 0, ticking = false
 let show = new Show(), data = null, nudged
 // Work one session does for all: GitHub, model limits, the TV
-let leader = false, renewed = 0, sending = false, lastSent = 0, tvError = null
+let leader = false, renewed = 0, sending = false, lastSent = 0, sentReveal = null, tvError = null
 let tvShow = new Show(), link = {}
 const tried = { github: 0, models: 0 }
 
@@ -243,8 +243,9 @@ async function broadcast($, now, prefs) {
   const live = tvShow.flash || data.sessions.some((s) => s.status === 'working' || s.status === 'waiting')
   const awake = tvShow.flash || data.sessions.some((s) => s.status === 'working' || (s.status === 'waiting' && now - s.since < ASLEEP))
   const wait = tvError ? 15_000 : live ? 0 : 10_000
-  if (!chime && now - lastSent < wait) return
+  if (!chime && prefs.reveal === sentReveal && now - lastSent < wait) return // texts are covered at once, whoever sends
   lastSent = now
+  sentReveal = prefs.reveal
   const v = { ...picture(now, tvShow), hold: false, calm: !live }
   let status
   for (let i = 0; i < 2; i++) {
@@ -325,7 +326,7 @@ async function wipe($) {
   for (const key of await $.store.keys()) if (key !== 'off') await $.store.delete(key)
 }
 
-const WAYS = ['demo', ...Object.keys(WORDS), 'tv', 'clear']
+const WAYS = ['demo', ...Object.keys(WORDS), 'text', 'tv', 'clear']
 
 async function command($, args) {
   const now = await $.clock.now(), [word = '', ...rest] = args.trim().split(/\s+/)
@@ -347,7 +348,17 @@ async function command($, args) {
     tvError = null
     await $.store.set('tvError', '')
     await prefer($, { tv })
-    return tv ? `Sending the board to ${tv.address}, encrypted. P900 shows whether it answers.` : 'The TV is no longer paired.'
+    if (!tv) return 'The TV is no longer paired.'
+    return `Sending the board to ${tv.address}, encrypted. P900 shows whether it answers.` + (data.prefs.reveal ? ' Prompts and answers can be read on it. To hide them: /p100 text off.' : ' Prompts and answers are grey blocks until you type /p100 text.')
+  }
+  if (word === 'text') { // the r key without the board: a TV has no keyboard
+    const [way = 'on'] = rest
+    if (way !== 'on' && way !== 'off') return 'Use /p100 text to show prompts and answers, or /p100 text off to hide them.' // a word we do not know uncovers nothing
+    if (way === 'on') await $.store.delete('off')
+    await prefer($, { reveal: way === 'on' })
+    if (data.prefs.reveal !== (way === 'on')) return 'That could not be saved, so nothing has changed. Try again.'
+    if (way === 'off') return 'Prompts and answers are grey blocks again.'
+    return `Prompts and answers can be read now, on the board${data.prefs.tv ? ' and on the TV' : ''}. To hide them: /p100 text off.`
   }
   if (word && word !== 'demo' && !Object.hasOwn(WORDS, word)) return `Use /p100, or one of: ${WAYS.join(', ')}.`
 

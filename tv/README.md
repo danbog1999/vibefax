@@ -25,6 +25,8 @@ sudo python3 vibefax-tv.py install
 
 That is all. The TV shows the board whenever Claude Code runs, and a test card with a clock when it does not. Once a picture has arrived, the code is not shown again.
 
+Anyone in the room can read a TV, so prompts and answers are grey blocks unless you have revealed them. In Claude Code, `/p100 text` shows them on the TV and on the board, and `/p100 text off` hides them.
+
 No Pi at hand? `python3 vibefax-tv.py` runs the same thing in any terminal on Linux or a Mac.
 
 To update, repeat step 1 with the same options. The pairing stays.
@@ -55,4 +57,4 @@ To remove it: `sudo python3 vibefax-tv.py uninstall`, and `/p100 tv off` on your
 
 ## What goes over the network
 
-Every message is encrypted and signed with the code from the screen (ChaCha20-Poly1305), and each is good for one use. The Pi accepts nothing else and has no page to open or data to fetch. The text stays hidden on the TV until you press `r` on your computer. More in [SECURITY.md](../SECURITY.md).
+Every message is encrypted and signed with the code from the screen (ChaCha20-Poly1305), and each is good for one use. The Pi accepts nothing else and has no page to open or data to fetch. The text stays hidden on the TV until you reveal it on your computer. More in [SECURITY.md](../SECURITY.md).

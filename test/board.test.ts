@@ -7,9 +7,10 @@ const PANE = { plugin: 'vibefax', component: 'Pane', requestId: 'vibefax', props
 // The world beneath the plugin: a store that other sessions share, a clock that the test moves, and what was asked of the engine.
 async function world($: any, on: any, { surface = 'terminal' as any, store = {} as Record<string, any>, id = 'me', gh = null as any, http = null as any, old = false, now = NOW } = {}) {
   const clock = mock.clock(on, { now }), versions: Record<string, number> = {}
-  const w = { clock, store, id, status: undefined as string | undefined, sounds: [] as string[], runs: [] as string[][], sent: [] as any[], opened: 0, said: '', me: () => w.store['s:' + w.id], other: (key: string, v: any) => { w.store['s:' + key] = { project: key, kind: 'folder', status: 'working', since: clock.now(), seen: clock.now(), prompt: 'hi', ...v } } }
+  const w = { clock, store, id, status: undefined as string | undefined, sounds: [] as string[], runs: [] as string[][], sent: [] as any[], held: false, opened: 0, said: '', me: () => w.store['s:' + w.id], other: (key: string, v: any) => { w.store['s:' + key] = { project: key, kind: 'folder', status: 'working', since: clock.now(), seen: clock.now(), prompt: 'hi', ...v } } }
   on('store.get', (_: any, e: any) => ({ value: w.store[e.key], ...(e.isVersioned ? { version: versions[e.key] ?? 0 } : {}) }))
   on('store.set', (_: any, e: any) => {
+    if (w.held) throw new Error('another session holds the file')
     if (e.ifVersion !== undefined && e.ifVersion !== (versions[e.key] ?? 0)) return { value: { isSet: false, version: versions[e.key] ?? 0 } }
     w.store[e.key] = JSON.parse(JSON.stringify(e.value))
     return { value: { isSet: true, version: (versions[e.key] = (versions[e.key] ?? 0) + 1) } }
@@ -47,6 +48,10 @@ const prompt = ($: any, text = 'Fix the kettle', agentId?: string) => $.turn.sta
 const complete = ($: any, reason = 'answer', answer = 'All good.', agentId?: string) => $.turn.complete({ reason, answer, turnId: 't', ...(agentId ? { agentId } : {}) })
 const state = ($: any, status: string, waitingFor?: string) => $.session.state({ status, ...(waitingFor ? { waitingFor } : {}) })
 const type = ($: any, args = '') => $.command.run({ command: 'p100', args })
+const received = (w: any) => { // what the TV reads: the cipher is its own inverse
+  const bytes = (Uint8Array as any).fromBase64(w.sent.at(-1).init.body.base64), key = (Uint8Array as any).fromBase64(w.store.prefs.tv.key)
+  return JSON.parse(new TextDecoder().decode(seal(key, bytes.slice(0, 12), bytes.slice(12, -16)).slice(0, -16)))
+}
 const pixels = (node: any) => {
   const bytes = (Uint8Array as any).fromBase64(node.props.cells), view = new DataView(bytes.buffer)
   let text = ''
@@ -218,6 +223,51 @@ test('the board draws on every surface and answers its keys', async ($, on) => {
   expect(w.sent).toEqual([]) // and nothing left the computer
 })
 
+test('/p100 text shows and hides the texts without the board', async ($, on) => {
+  const w = await world($, on)
+  w.other('tea', { status: 'waiting', why: 'question', since: NOW - 200_000, says: 'Which SECRET blend?' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const isShown = async () => pixels(await ui.find({ type: 'Raster' })).includes('SECRET')
+  expect(await isShown()).toBe(false)
+  expect((await type($, 'text')).text).toBe('Prompts and answers can be read now, on the board. To hide them: /p100 text off.')
+  expect(await isShown()).toBe(true)
+  w.held = true
+  const failed = type($, 'text off')
+  await w.clock.advance(2 * SECOND)
+  expect((await failed).text).toMatch(/could not be saved/)
+  expect(await isShown()).toBe(true)
+  w.held = false
+  expect((await type($, 'text off')).text).toMatch(/grey blocks again/)
+  expect(await isShown()).toBe(false)
+  expect((await type($, 'text hide')).text).toMatch(/^Use \/p100 text/) // not understood, so nothing is uncovered
+  expect(await isShown()).toBe(false)
+  await type($, 'clear')
+  await w.clock.advance(2 * SECOND)
+  await type($, 'text')
+  expect(w.store.off).toBeUndefined()
+  expect(w.opened).toBe(0)
+  await ui.unmount()
+})
+
+test('/p100 text reaches a quiet TV at once', async ($, on) => {
+  const w = await world($, on, { http: () => ({ status: 200, ok: true, headers: {}, text: JSON.stringify({ boot: 'b1', cols: 80, rows: 24, count: 0 }) }) })
+  w.other('tea', { status: 'done', since: NOW - 600_000, prompt: 'A SECRET blend' })
+  const isShown = () => JSON.stringify(received(w).rows).includes('SECRET')
+  const next = async (limit: number) => { const n = w.sent.length; for (let s = 0; s < limit && w.sent.length === n; s++) await w.clock.advance(SECOND); return w.sent.length > n }
+  expect((await type($, 'tv 192.168.1.20 K7QM-2XPA-9RTC-HW4N')).text).toMatch(/until you type \/p100 text\.$/)
+  expect(await next(5)).toBe(true)
+  expect(isShown()).toBe(false)
+  expect((await type($, 'text')).text).toMatch(/and on the TV/)
+  expect(await next(1)).toBe(true) // a quiet board is sent every ten seconds, this change is not left waiting
+  expect(isShown()).toBe(true)
+  await type($, 'text off')
+  expect(await next(1)).toBe(true)
+  expect(isShown()).toBe(false)
+  expect(await next(5)).toBe(false) // and then it is quiet again
+  await type($, 'text')
+  expect((await type($, 'tv 192.168.1.20 K7QM-2XPA-9RTC-HW4N')).text).toMatch(/can be read on it\. To hide them: \/p100 text off\.$/)
+})
+
 test('a chime for news while the board is open, none at night', async ($, on) => {
   const w = await world($, on, { now: new Date(2026, 11, 24, 22, 59, 40).getTime() })
   await type($)
@@ -286,9 +336,8 @@ test('the TV stays on for work and for someone who waits, but not all night', as
   const http = () => ({ status: 200, ok: true, headers: {}, text: JSON.stringify({ boot: 'b1', cols: 80, rows: 24, count: 0 }) })
   const w = await world($, on, { http })
   await type($, 'tv 192.168.1.20 K7QM-2XPA-9RTC-HW4N')
-  const last = () => { // the cipher is its own inverse
-    const bytes = (Uint8Array as any).fromBase64(w.sent.at(-1).init.body.base64), key = (Uint8Array as any).fromBase64(w.store.prefs.tv.key)
-    const m = JSON.parse(new TextDecoder().decode(seal(key, bytes.slice(0, 12), bytes.slice(12, -16)).slice(0, -16)))
+  const last = () => {
+    const m = received(w)
     return { live: m.live, clock: m.rows[0].map((r: any) => r[0]).join('').trim().match(/\d+:.*$/)[0] }
   }
   const tea = async (status: string, minutes: number) => { w.other('tea', { status, why: 'permission', since: w.clock.now() - minutes * 60 * SECOND }); await w.clock.advance(25 * SECOND) }
